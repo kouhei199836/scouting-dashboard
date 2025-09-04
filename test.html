@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>God Door スカウティングダッシュボード</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutrals -->
+    <!-- Application Structure Plan: レポートの情報を戦略的に分類し、「ダッシュボード」「チーム分析」「ゲームプラン」「選手分析」の4つの主要セクションを持つSPA（シングルページアプリケーション）を設計しました。この構造により、コーチや選手は長いレポートをスクロールすることなく、必要な情報（特定の選手の傾向や守備戦術など）に迅速にアクセスできます。特にインタラクティブな選手分析セクションは、試合中のタイムアウトやミーティングでの素早い参照を可能にし、情報の即時性と使いやすさを最大化します。 -->
+    <!-- Visualization & Content Choices: 
+        - Report Info: EPIC vs God Door チームスタッツ -> Goal: 全体像の比較 -> Viz/Presentation Method: レーダーチャート (Chart.js) -> Interaction: ホバーで詳細表示 -> Justification: 複数の重要指標における両チームの相対的な強みと弱みを一目で把握できるため。
+        - Report Info: 主要なリバウンダーとターンオーバーが多い選手 -> Goal: 要注意人物の特定 -> Viz/Presentation Method: 水平棒グラフ (Chart.js) -> Interaction: ホバーで数値表示 -> Justification: 選手を影響度順に視覚的にランキング表示し、誰に焦点を当てるべきかを明確にするため。
+        - Report Info: 各選手の詳細なプレースタイルとデータ -> Goal: 個別情報の整理と迅速なアクセス -> Viz/Presentation Method: インタラクティブな選手カード (HTML/CSS/JS) -> Interaction: クリックで表示切替 -> Justification: 一度に一人の選手情報のみを表示することで、情報過多を防ぎ、必要な情報を素早く、かつ明確に提供するため。 -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #F8F7F4;
+            color: #333;
+        }
+        .nav-link {
+            transition: all 0.3s ease;
+            border-bottom: 2px solid transparent;
+        }
+        .nav-link.active, .nav-link:hover {
+            border-bottom-color: #4A90E2;
+            color: #4A90E2;
+        }
+        .player-btn {
+            transition: all 0.3s ease;
+        }
+        .player-btn.active {
+            background-color: #4A90E2 !important;
+            color: #FFFFFF !important;
+        }
+        .content-section {
+            display: none;
+        }
+        .content-section.active {
+            display: block;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            margin: auto;
+            height: 40vh;
+            max-height: 400px;
+        }
+        @media (max-width: 768px) {
+            .chart-container {
+                height: 45vh;
+            }
+        }
+    </style>
+</head>
+<body class="antialiased">
+    <div class="container mx-auto p-4 md:p-6">
+        <header class="text-center mb-6">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-800">God Door スカウティングレポート</h1>
+            <p class="text-gray-500 mt-1">EPIC vs God Door 戦術分析ダッシュボード</p>
+        </header>
+
+        <nav class="flex justify-center border-b border-gray-200 mb-6">
+            <button data-target="dashboard" class="nav-link active py-3 px-4 text-sm md:text-base font-medium text-gray-600">ダッシュボード</button>
+            <button data-target="team-analysis" class="nav-link py-3 px-4 text-sm md:text-base font-medium text-gray-600">チーム分析</button>
+            <button data-target="game-plan" class="nav-link py-3 px-4 text-sm md:text-base font-medium text-gray-600">ゲームプラン</button>
+            <button data-target="player-scouting" class="nav-link py-3 px-4 text-sm md:text-base font-medium text-gray-600">選手分析</button>
+        </nav>
+
+        <main>
+            <section id="dashboard" class="content-section active">
+                <div class="text-center mb-8">
+                    <h2 class="text-2xl font-bold text-gray-700">試合の全体像</h2>
+                    <p class="text-gray-500 mt-1">主要な指標を比較し、両チームの特性を把握します。</p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+                    <div class="bg-white p-6 rounded-lg shadow-md">
+                         <div class="chart-container">
+                            <canvas id="teamComparisonChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="bg-white p-4 rounded-lg shadow-md text-center">
+                            <h3 class="font-bold text-blue-600">God Doorの最大の武器</h3>
+                            <p class="text-2xl font-bold mt-2">オフェンスリバウンド</p>
+                            <p class="text-gray-500 text-sm">支配率 50%</p>
+                        </div>
+                        <div class="bg-white p-4 rounded-lg shadow-md text-center">
+                            <h3 class="font-bold text-red-600">God Doorの弱点</h3>
+                            <p class="text-2xl font-bold mt-2">3P成功率</p>
+                            <p class="text-gray-500 text-sm">平均 23%</p>
+                        </div>
+                        <div class="bg-white p-4 rounded-lg shadow-md text-center">
+                            <h3 class="font-bold text-red-600">EPICの最重要課題</h3>
+                            <p class="text-2xl font-bold mt-2">ターンオーバー</p>
+                            <p class="text-gray-500 text-sm">前試合 27回</p>
+                        </div>
+                        <div class="bg-white p-4 rounded-lg shadow-md text-center">
+                            <h3 class="font-bold text-green-600">勝利への鍵</h3>
+                            <p class="text-2xl font-bold mt-2">リバウンドとボール保持</p>
+                            <p class="text-gray-500 text-sm">シュート機会の創出</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="team-analysis" class="content-section">
+                <div class="text-center mb-8">
+                    <h2 class="text-2xl font-bold text-gray-700">チーム別 課題分析</h2>
+                    <p class="text-gray-500 mt-1">特に注意すべき相手選手と、我々の課題をデータで可視化します。</p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div class="bg-white p-6 rounded-lg shadow-md">
+                        <h3 class="text-xl font-bold text-center mb-4 text-blue-700">God Door: オフェンスリバウンドの脅威</h3>
+                        <div class="chart-container" style="height:300px; max-height:300px;">
+                            <canvas id="godDoorReboundersChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-md">
+                        <h3 class="text-xl font-bold text-center mb-4 text-red-700">EPIC: ターンオーバーの内訳</h3>
+                         <div class="chart-container" style="height:300px; max-height:300px;">
+                            <canvas id="epicTurnoversChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="game-plan" class="content-section">
+                <div class="text-center mb-8">
+                    <h2 class="text-2xl font-bold text-gray-700">勝利へのゲームプラン</h2>
+                    <p class="text-gray-500 mt-1">我々の攻守における具体的な戦術プランです。</p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div class="bg-white p-6 rounded-lg shadow-md">
+                        <h3 class="text-xl font-bold text-center mb-4 text-green-700">オフェンス戦略</h3>
+                        <div class="space-y-4 text-gray-700">
+                            <div>
+                                <h4 class="font-bold">▶︎ セットオフェンス</h4>
+                                <ul class="list-disc list-inside ml-4 mt-1">
+                                    <li>24秒を使い、ラスト10秒はアイソレーション</li>
+                                    <li>無理な攻めを減らし、より良いシュートを選択</li>
+                                </ul>
+                            </div>
+                            <div>
+                                <h4 class="font-bold">▶︎ 対トランジション</h4>
+                                 <ul class="list-disc list-inside ml-4 mt-1">
+                                    <li>継続して「Tag up & Safety」を徹底</li>
+                                    <li>ボールストップを最優先に、「下がる」→「高く」構える</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                     <div class="bg-white p-6 rounded-lg shadow-md">
+                        <h3 class="text-xl font-bold text-center mb-4 text-blue-700">ディフェンス戦略</h3>
+                        <div class="space-y-4 text-gray-700">
+                            <div>
+                                <h4 class="font-bold">▶︎ リバウンド対策</h4>
+                                <ul class="list-disc list-inside ml-4 mt-1">
+                                    <li>3Pシュート時: 「Boxを広げる」ボックスアウト</li>
+                                    <li>ゴール下シュート時: 素早くボールへ飛ぶ</li>
+                                </ul>
+                            </div>
+                            <div>
+                                <h4 class="font-bold">▶︎ シューター対策 (ゾーン)</h4>
+                                 <ul class="list-disc list-inside ml-4 mt-1">
+                                    <li>Deep 3P: 割り切って打たせる</li>
+                                    <li>DHO: 「Hard Under」でDeepへ追いやる</li>
+                                    <li>Corner 3P: コンテストしドライブさせる → ヘルプで対応</li>
+                                </ul>
+                            </div>
+                             <div>
+                                <h4 class="font-bold">▶︎ 総合目的</h4>
+                                 <ul class="list-disc list-inside ml-4 mt-1">
+                                    <li>DRBを確実に確保し、速攻で得点する</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="player-scouting" class="content-section">
+                 <div class="text-center mb-8">
+                    <h2 class="text-2xl font-bold text-gray-700">God Door 選手分析</h2>
+                    <p class="text-gray-500 mt-1">各選手のプレースタイルと注意点を個別に確認します。</p>
+                </div>
+                <div class="flex flex-wrap justify-center gap-2 mb-6" id="player-selector">
+                </div>
+                <div id="player-details-container">
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const navLinks = document.querySelectorAll('.nav-link');
+        const contentSections = document.querySelectorAll('.content-section');
+
+        navLinks.forEach(link => {
+            link.addEventListener('click', () => {
+                navLinks.forEach(l => l.classList.remove('active'));
+                link.classList.add('active');
+
+                const targetId = link.getAttribute('data-target');
+                contentSections.forEach(section => {
+                    if (section.id === targetId) {
+                        section.classList.add('active');
+                    } else {
+                        section.classList.remove('active');
+                    }
+                });
+            });
+        });
+
+        const teamComparisonData = {
+            labels: ['2P成功率', 'リバウンド力', 'アシスト', '3P成功率', 'ターンオーバー(少)', 'FT成功率'],
+            datasets: [
+                {
+                    label: 'God Door',
+                    data: [51, 8, 7, 23, 8, 50],
+                    backgroundColor: 'rgba(74, 144, 226, 0.2)',
+                    borderColor: 'rgba(74, 144, 226, 1)',
+                    pointBackgroundColor: 'rgba(74, 144, 226, 1)',
+                    pointBorderColor: '#fff',
+                    pointHoverBackgroundColor: '#fff',
+                    pointHoverBorderColor: 'rgba(74, 144, 226, 1)'
+                },
+                {
+                    label: 'EPIC',
+                    data: [35, 6, 5, 18, 2, 75],
+                    backgroundColor: 'rgba(208, 2, 27, 0.2)',
+                    borderColor: 'rgba(208, 2, 27, 1)',
+                    pointBackgroundColor: 'rgba(208, 2, 27, 1)',
+                    pointBorderColor: '#fff',
+                    pointHoverBackgroundColor: '#fff',
+                    pointHoverBorderColor: 'rgba(208, 2, 27, 1)'
+                }
+            ]
+        };
+
+        const godDoorReboundersData = {
+            labels: ['#11 林田', '#78 今田', '#6 西山', '#24 原口', '#51 渡辺', '#77 牧野'],
+            datasets: [{
+                label: 'オフェンスリバウンド数',
+                data: [4, 4, 3, 3, 3, 3],
+                backgroundColor: 'rgba(74, 144, 226, 0.6)',
+                borderColor: 'rgba(74, 144, 226, 1)',
+                borderWidth: 1
+            }]
+        };
+
+        const epicTurnoversData = {
+            labels: ['#4 大西', '#2 岩永', '#7 佐野', '#13 坂上'],
+            datasets: [{
+                label: 'ターンオーバー数',
+                data: [8, 7, 3, 3],
+                backgroundColor: 'rgba(208, 2, 27, 0.6)',
+                borderColor: 'rgba(208, 2, 27, 1)',
+                borderWidth: 1
+            }]
+        };
+        
+        const playersData = [
+            { no: 7, name: "福井 遥陽", role: "3Pシューター", feature: "チーム最多の3P試投数(11本)。オフェンスの中心。", details: "チーム最多タイのシュートアテンプト14本。彼の3Pをいかに抑えるかが鍵となる。#13と共にオフェンスを牽引する。" },
+            { no: 13, name: "吉本 拓志", role: "オールラウンダー", feature: "チーム最多得点(14)、最多リバウンド(10)。1on1能力が高い。", details: "スコアリング、リバウンド、ゲームメイク全てをこなす中心選手。彼へのフェイスガードは有効な戦術の一つ。ボールを持つ時間が長いためTOVも3とやや多め。" },
+            { no: 11, name: "林田 将吾", role: "インサイドの要", feature: "チーム最多タイのORB(4)。2P成功率50%。", details: "インサイドでの強さが際立つ。彼のオフェンスリバウンドをボックスアウトで封じることが必須。" },
+            { no: 78, name: "今田 アラン海斗", role: "リバウンダー/ディフェンダー", feature: "チーム最多タイのORB(4)。ブロックも記録。", details: "リバウンドとディフェンスでの貢献が大きい選手。特にリバウンド争いでは常に警戒が必要。" },
+            { no: 24, name: "原口 一慶", role: "ユーティリティ", feature: "攻守に貢献するオールラウンダー。ORBも3本。", details: "得点、リバウンド、アシスト、スティールとバランスが良い。ルーズボールにも強い。" },
+            { no: 6, name: "西山 颯祐", role: "セカンドチャンスメーカー", feature: "ORB 3本。ペイントタッチと3Pを使い分ける。", details: "オフェンスリバウンドからセカンドチャンスを生み出す。バランスの取れた攻撃が特徴。" },
+            { no: 51, name: "渡辺 祐希", role: "リムプロテクター", feature: "2P成功率100%。ORB 3本。", details: "ファウルは多いが、積極的にブロックを狙ってくる。インサイドへのアタック時には注意。" },
+            { no: 77, name: "牧野 りくと", role: "セカンドチャンスメーカー", feature: "3P成功率100%。ORB 3本。", details: "オフェンスリバウンドに絡みつつ、アウトサイドシュートも決めてくる。" },
+            { no: 2, name: "早田 成道", role: "パサー", feature: "合わせのパスがうまく、2アシストを記録。", details: "オフボールの動きに注意。カッティングからの得点を防ぎたい。" },
+            { no: 86, name: "田中 春哉", role: "3Pシューター", feature: "役割は主に3Pシューター。", details: "アウトサイドからの攻撃を担う。オープンで打たせないことが重要。" },
+            { no: 0, name: "山本 翔太", role: "スポットシューター", feature: "短い時間で3P成功率100%。", details: "出場時間は短いが、シュート力は侮れない。" },
+            { no: 25, name: "橋本 吉人", role: "ディフェンシブプレイヤー", feature: "出場時間チーム最長。守備や繋ぎ役で貢献。", details: "スタッツには表れにくいが、チームの潤滑油的な役割を果たす。" },
+            { no: 4, name: "竹川 翔琉", role: "ディフェンダー", feature: "守備での貢献がメイン。", details: "得点には絡まないが、守備で存在感を示す。" }
+        ];
+
+        const createChart = (ctx, type, data, options) => {
+            if (ctx.chart) {
+                ctx.chart.destroy();
+            }
+            ctx.chart = new Chart(ctx, { type, data, options });
+        };
+        
+        const commonBarOptions = {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return `${context.dataset.label}: ${context.raw}本`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    beginAtZero: true,
+                    grid: { color: '#eee' }
+                },
+                y: {
+                    grid: { display: false }
+                }
+            }
+        };
+
+        if (document.getElementById('teamComparisonChart')) {
+            const ctx = document.getElementById('teamComparisonChart').getContext('2d');
+            createChart(ctx, 'radar', teamComparisonData, {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    r: {
+                        angleLines: { color: '#ddd' },
+                        grid: { color: '#ddd' },
+                        pointLabels: { font: { size: 12 } },
+                        ticks: { backdropColor: 'rgba(255, 255, 255, 0.7)', stepSize: 20 }
+                    }
+                },
+                plugins: {
+                    legend: { position: 'top' }
+                }
+            });
+        }
+        
+        if (document.getElementById('godDoorReboundersChart')) {
+            const ctx = document.getElementById('godDoorReboundersChart').getContext('2d');
+            createChart(ctx, 'bar', godDoorReboundersData, commonBarOptions);
+        }
+        
+        if (document.getElementById('epicTurnoversChart')) {
+            const ctx = document.getElementById('epicTurnoversChart').getContext('2d');
+            createChart(ctx, 'bar', epicTurnoversData, commonBarOptions);
+        }
+
+        const playerSelector = document.getElementById('player-selector');
+        const playerDetailsContainer = document.getElementById('player-details-container');
+
+        playersData.forEach((player, index) => {
+            const button = document.createElement('button');
+            button.className = `player-btn text-sm md:text-base bg-white text-gray-700 font-semibold py-2 px-4 border border-gray-300 rounded-full shadow-sm hover:bg-gray-100 ${index === 0 ? 'active' : ''}`;
+            button.textContent = `#${player.no} ${player.name}`;
+            button.dataset.player = player.no;
+            playerSelector.appendChild(button);
+
+            const detailDiv = document.createElement('div');
+            detailDiv.id = `player-${player.no}`;
+            detailDiv.className = `player-detail bg-white p-6 rounded-lg shadow-lg ${index === 0 ? '' : 'hidden'}`;
+            detailDiv.innerHTML = `
+                <div class="flex flex-col md:flex-row items-start md:items-center justify-between mb-4">
+                    <div>
+                        <h3 class="text-2xl font-bold text-gray-800">#${player.no} ${player.name}</h3>
+                        <p class="text-lg font-medium text-blue-600">${player.role}</p>
+                    </div>
+                     <div class="mt-2 md:mt-0 bg-blue-100 text-blue-800 text-sm font-semibold mr-2 px-2.5 py-0.5 rounded-full">
+                        ${player.feature}
+                     </div>
+                </div>
+                <p class="text-gray-600 leading-relaxed">${player.details}</p>
+            `;
+            playerDetailsContainer.appendChild(detailDiv);
+        });
+
+        const playerBtns = document.querySelectorAll('.player-btn');
+        const playerDetails = document.querySelectorAll('.player-detail');
+
+        playerBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                playerBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+
+                const targetPlayerNo = btn.dataset.player;
+                playerDetails.forEach(detail => {
+                    if (detail.id === `player-${targetPlayerNo}`) {
+                        detail.classList.remove('hidden');
+                    } else {
+                        detail.classList.add('hidden');
+                    }
+                });
+            });
+        });
+    </script>
+</body>
+</html>
